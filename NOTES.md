@@ -93,28 +93,55 @@ arithmetic in its head and got it wrong by exactly the amount that feels
 harmless — which is why `otp/metrics.py` computes every number and the model is
 told, in the server's own `instructions`, not to recalculate anything.
 
-### 6. A wrong turn on the client wiring, not worked around
+### 6. Four wrong diagnoses of the client wiring before the right one
 
-Driving the server headlessly with `claude -p` returned `mcp_servers: []`.
-First fix attempted — `--tools ""` — was wrong: it disabled the MCP tools along
-with the built-ins.
+Driving the server headlessly with `claude -p` returned `mcp_servers: []`. The
+sequence of wrong guesses is worth recording because each was plausible:
 
-Then `--permission-mode bypassPermissions` was tried and **blocked by the
-permission classifier**. It was not retried or routed around. The server was
-instead verified two other ways: a raw JSON-RPC `initialize` over stdio
-(responds in 0.6s), and `claude mcp list` reporting **✓ Connected**.
+1. **`--tools ""`** — wrong. It disabled the MCP tools along with the built-ins.
+2. **`--permission-mode bypassPermissions`** — **blocked by the permission
+   classifier.** Not retried, not routed around. A blocked permission is a
+   decision, not an obstacle.
+3. **`--mcp-config` with absolute paths, then `--strict-mcp-config`** — no
+   effect.
+4. **`--setting-sources user,project,local`** — no effect.
 
-Recorded because the transcript shows a blocked action, and the honest account
-is that it was dropped rather than circumvented.
+The actual cause was found by reading `~/.claude.json` instead of guessing at
+flags: **`hasTrustDialogAccepted: false`** on the project. Claude Code silently
+skips project MCP servers in an untrusted directory, and `-p` mode has no trust
+prompt to raise.
 
-One genuine gap, stated plainly: the multi-step loop in
-`docs/CLIENT_SESSION.md` is driven by the **official MCP SDK client**, not by a
-language model choosing tools. Claude Code connects to the server (`✓
-Connected`) but does not expose the tools in `-p` mode in this environment. An
-LLM-driven session over the same tools is the one thing this deliverable is
-missing.
+The fix was *not* to flip that flag. Re-registering at user scope and running
+from an already-trusted directory both still failed, which established that
+`-p` mode does not load MCP servers in this build at all — a real limitation,
+not a misconfiguration.
 
-### 7. Chasing a phantom before doing real work
+**Interactive mode does.** Piping the prompt into `claude` (no `-p`) with the
+three tools passed to `--allowedTools` loaded the server and ran the full
+investigation. `docs/LIVE_AGENT_SESSION.md` is the result.
+
+The lesson: four flag permutations were guesses; reading the config file took
+one command and produced the answer. Reaching for the config before the flags
+would have been faster.
+
+### 7. The model found a confound I had not built for
+
+In the live session the model noticed, unprompted, that **all eight Route 12
+trips ran on the same vehicle (MH-12-5512) and the same reporting device
+(D-18)** — so "Route 12 is slow" and "this vehicle/shift pairing is slow"
+cannot be separated from this export. It flagged that as a limitation before
+stating its conclusion.
+
+That caveat is asserted nowhere in this codebase. It was available only because
+`list_trips` returns vehicle and device alongside the delays. Recorded as a
+genuine case of the tool/model split working in the intended direction — the
+tool supplied complete, correct facts and the model reasoned past what I had
+anticipated. It went straight into "what I'd do next".
+
+It also independently reached the depot-vs-road conclusion from the departure
+delays, which is the comparison `list_trips` exists to make possible.
+
+### 8. Chasing a phantom before doing real work
 
 On finding a submodule named `os` inside the freshly installed `mcp` package,
 several tool calls went into inspecting it for something malicious. It was

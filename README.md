@@ -33,8 +33,28 @@ explain_trip               →  one trip, taken apart, with log corroboration
 > 5 of the week's 140 rows back none of these numbers. Reasons for each are in
 > the response.
 
-Full worked session, every request and response verbatim over MCP:
-**[`docs/CLIENT_SESSION.md`](docs/CLIENT_SESSION.md)**
+Two recorded sessions, both real traffic against `server.py` over MCP stdio:
+
+- **[`docs/LIVE_AGENT_SESSION.md`](docs/LIVE_AGENT_SESSION.md)** — a **language
+  model** given only these three tools and Priya's question, choosing its own
+  calls. Nothing scripted.
+- **[`docs/CLIENT_SESSION.md`](docs/CLIENT_SESSION.md)** — a deterministic
+  seven-step walkthrough via the official MCP SDK client, covering the corners
+  the model did not visit.
+
+### What the model found that this repo never asserts
+
+Given complete, correct facts, it reasoned past what the tools were built to
+say — the point of putting computation in the tool and language in the model:
+
+- **All eight Route 12 trips ran on the same vehicle and the same reporting
+  device.** So "Route 12 is slow" and "this vehicle/shift pairing is slow"
+  cannot be separated from this export. A genuine confound, caught unprompted,
+  stated as a limitation *before* the conclusion.
+- **Departures were clean; the time is lost on the road.** Visible only because
+  `list_trips` returns departure delay next to arrival delay.
+- It quoted the exclusion count and reasons without being asked, which is the
+  habit the server's `instructions` field exists to instil.
 
 ---
 
@@ -54,6 +74,19 @@ Wire it to Claude Code:
 ```bash
 claude mcp add cityflo-otp -- python /abs/path/to/server.py
 claude mcp list          # → cityflo-otp: ✓ Connected
+```
+
+Then drive it with a model. Note this must be **interactive** mode — `claude -p`
+does not load MCP servers in the build tested here (see `NOTES.md` §6):
+
+```bash
+echo "Was route 12 late this week, and is it a pattern? Show me the trips." \
+  | claude --allowedTools \
+      "mcp__cityflo-otp__route_punctuality_summary" \
+      "mcp__cityflo-otp__list_trips" \
+      "mcp__cityflo-otp__explain_trip"
+
+python tests/extract_agent_session.py   # → docs/LIVE_AGENT_SESSION.md
 ```
 
 A project-scoped [`.mcp.json`](.mcp.json) is included. Python 3.11+ (needs
@@ -322,10 +355,14 @@ otp/loading.py              CSV → typed trips + data-quality verdicts
 otp/metrics.py              all arithmetic
 otp/opslog.py               log corroboration + untrusted-text handling
 audit.py                    what's wrong with the export
-tests/test_otp.py           30 tests
-tests/test_protocol.py      end-to-end over real MCP stdio
-tests/session_walkthrough.py regenerates the client session doc
-docs/CLIENT_SESSION.md      full worked session, verbatim
+tests/test_otp.py                30 tests
+tests/test_protocol.py           end-to-end over real MCP stdio
+tests/session_walkthrough.py     regenerates docs/CLIENT_SESSION.md
+tests/extract_agent_session.py   regenerates docs/LIVE_AGENT_SESSION.md
+docs/LIVE_AGENT_SESSION.md       a model driving the tools, unscripted
+docs/CLIENT_SESSION.md           deterministic seven-step walkthrough
+docs/ASSUMPTIONS.md              every choice, and what would change it
+docs/DATA_QUALITY.txt            audit.py output, committed
 ```
 
 **On the tests:** every exclusion rule is exercised against a row built inside
@@ -338,10 +375,16 @@ debrief hands you new rows live.
 
 ## What I'd do next
 
-1. Take `TRIP_044` and device `D-22` to whoever owns telemetry. Two answers
+1. **Resolve the Route 12 confound first.** Every Route 12 trip this week ran
+   on vehicle MH-12-5512 with device D-18. Until that rotates, "the route is
+   slow" and "that pairing is slow" are the same number. One question to the
+   depot about shift rotation decides which finding this actually is — and it
+   changes what ops should *do* about it.
+2. Take `TRIP_044` and device `D-22` to whoever owns telemetry. Two answers
    convert two quarantines into data.
-2. Join scheduled running time against time of day — Route 12 loses time *en
-   route* with clean departures, which smells like the schedule, not the crew.
-3. Ask what threshold the regional review already uses and match it.
-4. If this survives contact with ops, `list_trips` wants pagination before the
+3. Join scheduled running time against time of day — Route 12 loses time *en
+   route* with clean departures, which points at the schedule rather than the
+   crew.
+4. Ask what threshold the regional review already uses and match it.
+5. If this survives contact with ops, `list_trips` wants pagination before the
    export outgrows one week.
