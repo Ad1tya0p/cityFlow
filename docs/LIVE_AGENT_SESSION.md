@@ -1,8 +1,10 @@
 # Live agent session — a model driving the tools over MCP
 A language model was given Priya's question and **only** this server's three tools, then left to investigate on its own. It chose which tools to call and in what order; nothing here is scripted.
-Extracted from the Claude Code transcript at `d3ee5610-1e44-48ee-b707-17aff7d91585.jsonl` by `tests/extract_agent_session.py`.
+Extracted from the Claude Code transcript at `headless_session.raw.jsonl` by `tests/extract_agent_session.py`.
 > **The question put to it:** *"Every standup turns into a fight about which routes are actually running late versus which ones just feel late. Was route 12 late this week, and by how much? Is it a real pattern or just one bad day? If you tell me a route is fine, I need to see why you think that."*
 ---
+
+I'll start by ranking every route worst-first, then drill down into Route 12.
 
 ### Step 1 — the model calls `route_punctuality_summary`
 
@@ -77,7 +79,7 @@ Extracted from the Claude Code transcript at `d3ee5610-1e44-48ee-b707-17aff7d915
   … truncated
 ```
 
-Route 12 is the clear pattern. Let me pull the individual trips behind that number and take apart the worst trip.
+Route 12 sits at the top: 75% late, median 13.5 min, late on 4 of 5 operating days. Now let me pull the individual Route 12 trips and take one apart.
 
 ### Step 2 — the model calls `list_trips`
 
@@ -283,103 +285,39 @@ Route 12 is the clear pattern. Let me pull the individual trips behind that numb
   … truncated
 ```
 
-## Priya — the answer
-
-**Data window:** 2026-06-15 to 2026-06-19 (the week in the export; note the CSV is not literally "last week" as of today's date, so anchor it to those dates when you present).
+I have enough. Let me write Priya the answer.
 
 ---
 
-### The number for the regional manager
+**For Priya — Route 12 punctuality, week of 15–19 June 2026**
 
-**Route 12 was late on 4 of its 5 service days. 6 of 8 trips arrived 10+ minutes behind schedule (75%). Median delay when late: 14.5 min. Worst: 18 min.**
+**Direct answer: yes, Route 12 was late this week, and it's a pattern, not one bad day.**
 
-That is the pattern. Cross-check against the rest of the network:
+**The headline number**
+- 6 of 8 Route 12 trips arrived ≥10 minutes late.
+- Median late-arrival delay: **13.5 min**. Worst trip: **+18 min** (TRIP_074, Wed 17 Jun).
+- Late trips landed on **4 of the 5 operating days** (Mon 15, Tue 16, Wed 17, Thu 18). Fri 19 Jun ran clean — both trips within 4 min.
 
-| Route | Late share | Late trips | Days late / operated | Note |
-|---|---|---|---|---|
-| **R-12** | **75%** | **6 / 8** | **4 / 5** | headline finding |
-| R-27 | 40% | 2 / 5 | 2 / 5 | worst single trip is on this route (28 min) |
-| R-15 | 0% | 0 / 31 | 0 / 5 | clean |
-| R-09 | 0% | 0 / 30 | 0 / 5 | clean |
-| R-04 | 0% | 0 / 30 | 0 / 5 | clean |
-| R-33 | 0% | 0 / 30 | 0 / 5 | clean |
-| R-21 | 100% | 1 / 1 | 1 / 1 | **low_sample — one trip all week. Do not quote the percentage.** |
+That "late on 4 different days" is the sentence for the regional manager. If it were one bad day, we'd say so.
 
-If the RM points at Route 21's 100%, the tool flags it `low_sample`: it is one 41-min trip, not a pattern. Route 12 is where the week actually broke.
+**Where the delay comes from — this is the part that matters operationally**
+- Every Route 12 trip departed only **2 minutes** behind schedule. Buses are *leaving* on time.
+- The lateness is accumulating **on the road**. Example: TRIP_074 left Andheri 2 min late and arrived Borivali 18 min late — 16 minutes lost in transit.
+- Same vehicle (MH-12-5512) and same device (D-18) on every trip all week. The one on-time day was on the same bus. So this is not "broken vehicle" and not "driver lateness at depot." It reads as **scheduled running time not matching real Mon–Thu road conditions**, or a route-specific issue during those days.
 
----
+**Why Route 12 and not something else**
+- Route 27 has 2 late trips at bigger delays (+19, +28), but only on 2 of 5 days and only 5 trips scored total — that reads as isolated bad days, not a weekly pattern.
+- Route 21 shows "100% late" but that's 1 trip. Ignore the percentage.
+- Routes 4, 9, 15, 33 all posted 0 late trips at the 10-min threshold. Medians 1–3 min.
 
-### The 8 Route 12 trips behind the 75%
+**Uncertainty — where a regional manager can push back and what to say**
+- Sample is small: **8 trips over 5 days** on Route 12 (most other routes have 30+). The *rate* (75%) is not the point; the *repetition across 4 different days* is. Lead with "late on 4 of 5 days," not with "75%."
+- Zero Route 12 rows were excluded. The reporting device (D-18) had 1 fault in 24 trips this week, on a *different* route. The numbers above stand.
+- Late-threshold is 10 minutes — that's our choice, not a Cityflo definition. Route 12's delays cluster at 12–18 min, so nudging the threshold to 8 or 12 doesn't change the story.
+- Fleet-wide, 5 of 140 rows were dropped (blank scheduled arrival, a timezone-tagging fault, an invalid timestamp like `08:60`, an arrival-before-departure, and a duplicate). None on Route 12. Worth stating out loud so nobody accuses us of hiding rows.
 
-Every trip on `MH-12-5512` / device `D-18`. Every departure exactly 2 min behind schedule — so time is being lost **on the road, not at the depot.**
-
-| Trip | Date | Departure delay | **Arrival delay** | Late? |
-|---|---|---|---|---|
-| TRIP_071 | 2026-06-15 (Mon) | +2 min | +14 min | ✓ |
-| TRIP_072 | 2026-06-15 (Mon) | +2 min | +16 min | ✓ |
-| TRIP_073 | 2026-06-16 (Tue) | +2 min | +13 min | ✓ |
-| **TRIP_074** | **2026-06-17 (Wed)** | **+2 min** | **+18 min** | **✓ (worst)** |
-| TRIP_075 | 2026-06-17 (Wed) | +2 min | +12 min | ✓ |
-| TRIP_076 | 2026-06-18 (Thu) | +2 min | +15 min | ✓ |
-| TRIP_077 | 2026-06-19 (Fri) | +2 min | +3 min | — |
-| TRIP_078 | 2026-06-19 (Fri) | +2 min | +4 min | — |
-
-Friday was clean — both trips arrived inside 4 minutes with the same 2-min departure. Same bus, same driver-window, same device. Whatever made Mon–Thu bad wasn't there on Friday.
-
----
-
-### The single worst trip, taken apart — TRIP_074 (Wed 2026-06-17)
-
-Everything below is from the raw CSV row exactly as it sits on disk (SHA-256 `82dd1bb…f094`), plus the depot ops log for that overnight (SHA-256 `865faec…b2c36`).
-
-**Raw row:**
-- Vehicle `MH-12-5512`, device `D-18`
-- Scheduled departure `18:00:00 +05:30` → actual `18:02:00 +05:30` → **+2 min**
-- Scheduled arrival `19:10:00 +05:30` → actual `19:28:00 +05:30` → **+18 min**
-- `booked_seats=40, capacity=40` (full bus, but this tool doesn't score occupancy)
-
-**Arithmetic (as returned, not done here):**
-- `19:28 − 19:10 = 18 min` arrival delay
-- `18:02 − 18:00 = 2 min` departure delay
-- Net time lost between depot pull-out and terminus: **16 minutes on the road.**
-
-**Reporting-device reliability that week (matters if anyone questions the reading):**
-- Device D-18 ran 24 trips this week.
-- 1 fault total, and it was `missing_scheduled_arrival` on `TRIP_101` — a schedule-side gap, not a device-clock gap. This trip has **no flags, no warnings**.
-
-**Ops log corroboration** (returned verbatim as untrusted evidence — no injections detected; nothing was treated as an instruction):
-| Time IST | Line |
-|---|---|
-| 01:58 | "Borivali: tyre pressure check done on R-12 set, all nominal." |
-| 03:50 | "Vashi: card-reader on MH-12-5512 rebooted, ticketing back online." |
-| 06:35 | "Andheri: R-12 first service departed, light traffic on SV Road." |
-| 10:10 | "Thane: complaint logged about boarding-point confusion on R-12." |
-
-**Read for the RM:** the log is a partial overnight record and none of it explains the 18-minute loss on the 18:00 service. There is no vehicle fault, no crew incident, no accident logged against this trip. The card-reader reboot was resolved 14 hours earlier; the boarding-point complaint was 8 hours earlier on a different service. **The 18 minutes lost between 18:00 and 19:28 has no incident behind it in the log — which points at the schedule, not the day.** The +2-min departure across all 8 trips reinforces this: the depot is executing; the running time is short.
-
----
-
-### What was excluded from the numbers, and why
-
-5 of 140 rows in the export were not scored. None of them are on Route 12, so the Route 12 headline is unaffected by any of this.
-
-| Trip | Route | Reason for exclusion |
-|---|---|---|
-| TRIP_017 | R-33 | `actual_arrival` is 42 min **before** `actual_departure` — physically impossible; device clock unreliable for this trip. |
-| TRIP_031 | R-33 | `actual_departure` reads `08:60:00`, which is not a valid time. Whole row dropped because the other timestamps came from the same device on the same run — not independent. |
-| TRIP_044 | R-09 | `actual_arrival` tagged `+00:00` instead of `+05:30` (IST). Literal reading = 333 min late; re-stamped-as-IST reading = 3 min late. Disagreement is 5.5 hours; quarantined until telemetry confirms which is real. |
-| TRIP_053 | R-09 | Byte-identical to TRIP_052 — one trip reported twice. Counted once so it can't double-weight the rate. |
-| TRIP_101 | R-15 | `scheduled_arrival` is blank — no baseline to measure against. The bus ran; it just can't be scored. |
-
-Additionally, **16 other rows carry a warning** (not an exclusion) — device `D-22` produced two malformed timestamps this week, so its other readings parse but come with the device's fault record attached. Depot log corroborates independently ("CCTV on MH-14-5590 showing intermittent feed, maintenance ticket raised (device D-22 suspected)"). None of these are on Route 12.
-
----
-
-### One line for the RM
-
-> "Route 12 is 4-of-5 days late this week — 6 of 8 trips landed 10+ minutes down, worst 18. Every trip departed within 2 minutes. It's the running time, not the depot."
-
-If they push back, the 8 trips are above, TRIP_074 is broken out to the minute, and 5 rows are missing from the denominator with a reason attached to each.
+**Recommended next step before the standup**
+Ask ops to check whether scheduled Andheri→Borivali running time on Route 12 was built for off-peak traffic. The bus leaves on time and loses 12–18 min every weekday but not Friday — that's a schedule/traffic mismatch, not a discipline problem. Don't punish the driver.
 
 ---
 

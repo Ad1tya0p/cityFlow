@@ -93,7 +93,7 @@ arithmetic in its head and got it wrong by exactly the amount that feels
 harmless — which is why `otp/metrics.py` computes every number and the model is
 told, in the server's own `instructions`, not to recalculate anything.
 
-### 6. Four wrong diagnoses of the client wiring before the right one
+### 6. Five wrong diagnoses of the client wiring, including the confident one
 
 Driving the server headlessly with `claude -p` returned `mcp_servers: []`. The
 sequence of wrong guesses is worth recording because each was plausible:
@@ -111,18 +111,43 @@ flags: **`hasTrustDialogAccepted: false`** on the project. Claude Code silently
 skips project MCP servers in an untrusted directory, and `-p` mode has no trust
 prompt to raise.
 
-The fix was *not* to flip that flag. Re-registering at user scope and running
-from an already-trusted directory both still failed, which established that
-`-p` mode does not load MCP servers in this build at all — a real limitation,
-not a misconfiguration.
+That diagnosis was wrong too, and the correction is the part worth keeping.
 
-**Interactive mode does.** Piping the prompt into `claude` (no `-p`) with the
-three tools passed to `--allowedTools` loaded the server and ran the full
-investigation. `docs/LIVE_AGENT_SESSION.md` is the result.
+`-p` mode **does** load MCP servers. It advertises them nowhere — `mcp_servers`
+in the init event is `[]` and the tool roster omits them — because MCP tools
+are **deferred** in this build: the model discovers them through `ToolSearch`,
+and they are gated by the ordinary permission system. Asking a `-p` session to
+“list your MCP tools” therefore returns nothing, which is exactly what
+manufactured the false conclusion.
 
-The lesson: four flag permutations were guesses; reading the config file took
-one command and produced the answer. Reaching for the config before the flags
-would have been faster.
+The check that settled it: a `-p` run told to find the tools and call
+`explain_trip` on `TRIP_044` came back with three `permission_denials` naming
+`mcp__cityflo-otp__explain_trip`. A *denied* call proves the server loaded and
+the tool resolved — it is the opposite of a missing server. Passing the three
+tools to `--allowedTools` makes the same run succeed. Piping the prompt into
+interactive `claude` works as well; both paths were confirmed.
+
+`docs/LIVE_AGENT_SESSION.md` was extracted from
+`docs/headless_session.raw.jsonl` — a `claude -p` run with `--allowedTools` and
+a prompt that tells the model to load the tools via `ToolSearch` first. That
+raw stream is committed alongside it, and re-running
+`tests/extract_agent_session.py docs/headless_session.raw.jsonl` reproduces the
+document byte-for-byte. Provenance checked, not asserted.
+
+One correction to an earlier draft of this section, kept because the error is
+the same species as the one above: it credited the document to transcript
+`d3ee5610`, a run made *before* the `ToolSearch` fix. That session was
+interactive, not `-p` — its transcript carries no `system/init` event, which
+every `-p` stream-json run emits. The claim was written from memory of roughly
+what had happened rather than from the file, which is exactly the habit §5 is
+about. Checking took one command.
+
+The lesson is not about flags. Reading the config file was faster than guessing
+at them, but it then produced a *confident wrong* answer of its own — “`-p`
+cannot do this” — and that answer survived until something was run that could
+tell “not loaded” apart from “loaded and denied.” An absence of evidence got
+read as evidence of absence, in the write-up whose whole argument is against
+doing that.
 
 ### 7. The model found a confound I had not built for
 

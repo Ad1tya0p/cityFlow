@@ -76,18 +76,26 @@ claude mcp add cityflo-otp -- python /abs/path/to/server.py
 claude mcp list          # → cityflo-otp: ✓ Connected
 ```
 
-Then drive it with a model. Note this must be **interactive** mode — `claude -p`
-does not load MCP servers in the build tested here (see `NOTES.md` §6):
+Then drive it with a model. The three tools must be passed to `--allowedTools`:
+in this build MCP tools are *deferred*, so the model finds them via `ToolSearch`
+and every call is permission-gated. Without the allowlist the run returns
+`permission_denials`, which looks like a missing server and is not one (see
+`NOTES.md` §6). Headless works, and is what `docs/LIVE_AGENT_SESSION.md` was
+recorded from:
 
 ```bash
-echo "Was route 12 late this week, and is it a pattern? Show me the trips." \
-  | claude --allowedTools \
-      "mcp__cityflo-otp__route_punctuality_summary" \
-      "mcp__cityflo-otp__list_trips" \
-      "mcp__cityflo-otp__explain_trip"
+claude -p "Which routes actually ran late last week, and is it a real pattern?
+           Show me the trips behind the number, take apart the worst one, and
+           tell me what was excluded. Use the tools for every figure." \
+  --allowedTools "mcp__cityflo-otp__route_punctuality_summary,mcp__cityflo-otp__list_trips,mcp__cityflo-otp__explain_trip"
 
 python tests/extract_agent_session.py   # → docs/LIVE_AGENT_SESSION.md
 ```
+
+Piping the same prompt into interactive `claude` with the same `--allowedTools`
+works identically. `mcp_servers` is reported as `[]` in either mode — deferred
+tools are not listed there, so that field is not a health check. `claude mcp
+list` is.
 
 A project-scoped [`.mcp.json`](.mcp.json) is included. Python 3.11+ (needs
 `datetime.fromisoformat` offset parsing); only dependency is `mcp`.
