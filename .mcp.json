@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cityflo-otp": {
+      "command": "python",
+      "args": ["server.py"],
+      "cwd": "."
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# The MCP server itself.
+mcp>=2.0.0
+
+# Tests only. The server does not need these to run.
+pytest>=8.0

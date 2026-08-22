@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cityflo-otp": {
+      "command": "C:/Users/user/AppData/Local/Programs/Python/Python313/python.exe",
+      "args": ["C:/Users/user/Desktop/CityFlow/cityflo-otp-mcp/server.py"],
+      "cwd": "C:/Users/user/Desktop/CityFlow/cityflo-otp-mcp"
+    }
+  }
+}
